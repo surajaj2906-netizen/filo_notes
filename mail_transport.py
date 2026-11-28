@@ -1,9 +1,10 @@
-"""Load server-side SMTP settings and deliver over authenticated TLS."""
+"""Deliver account email through Brevo HTTPS or authenticated SMTP."""
 import ctypes
 import json
 import os
 import smtplib
 import ssl
+from http.client import HTTPSConnection, HTTPException
 from ctypes import wintypes
 from core import DATA
 
@@ -26,6 +27,24 @@ def windows_password(ciphertext):
 
 
 def send(msg):
+    if os.getenv('MAIL_MODE') == 'brevo':
+        payload = {
+            'sender': {'name': 'Folio', 'email': os.environ['MAIL_FROM']},
+            'to': [{'email': str(msg['To'])}],
+            'subject': str(msg['Subject']),
+            'textContent': msg.get_content(),
+        }
+        headers = {'api-key': os.environ['BREVO_API_KEY'], 'Content-Type': 'application/json'}
+        connection = HTTPSConnection('api.brevo.com', timeout=15)
+        try:
+            connection.request('POST', '/v3/smtp/email', json.dumps(payload), headers)
+            if connection.getresponse().status != 201:
+                raise OSError('Brevo did not accept the email')
+        except HTTPException as exc:
+            raise OSError('Brevo connection failed') from exc
+        finally:
+            connection.close()
+        return
     if os.getenv('SMTP_HOST'):
         host = os.environ['SMTP_HOST']
         port = int(os.getenv('SMTP_PORT', '587'))
