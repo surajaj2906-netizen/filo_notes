@@ -51,6 +51,34 @@ def create_admin():
         run("INSERT INTO users(name,email,password,role,verified) VALUES('Administrator',?,?,'admin',1)",(email,generate_password_hash(pw)))
         db().commit()
         print('Administrator account created. You can now sign in at /admin/login.')
+def bootstrap_admin():
+    """Create the first administrator from private hosting configuration."""
+    email=os.getenv('ADMIN_EMAIL','').strip().lower()
+    pw=os.getenv('ADMIN_PASSWORD','')
+    if not email or not pw:
+        return
+    if not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+',email) or not 12<=len(pw)<=256:
+        print('Admin setup skipped: check ADMIN_EMAIL and ADMIN_PASSWORD (12–256 characters).',flush=True)
+        return
+    with app.app_context():
+        # Serialize the first-admin check and insert in SQLite.
+        conn=db()
+        conn.execute('BEGIN IMMEDIATE')
+        try:
+            if one("SELECT 1 FROM users WHERE role='admin'"):
+                conn.rollback()
+                return
+            if one('SELECT 1 FROM users WHERE email=?',(email,)):
+                conn.rollback()
+                print('Admin setup skipped: configured email already belongs to an account. Use an unused email.',flush=True)
+                return
+            run("INSERT INTO users(name,email,password,role,verified) VALUES('Administrator',?,?,'admin',1)",(email,generate_password_hash(pw)))
+            conn.commit()
+            print('First administrator created successfully.',flush=True)
+        except Exception:
+            conn.rollback()
+            raise
+
 def backup(dest):
     target=Path(dest).resolve()
     if target==DATA or DATA in target.parents: raise SystemExit('Use a new directory outside live data.')
@@ -68,6 +96,7 @@ def backup(dest):
         if (DATA/'session.key').exists(): shutil.copy2(DATA/'session.key',target)
     (target/'COMPLETE').touch()
 init()
+bootstrap_admin()
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('command',choices=['serve','init','seed','create-admin','backup','notify'])
