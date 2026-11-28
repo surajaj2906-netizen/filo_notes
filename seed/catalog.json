@@ -1,0 +1,62 @@
+[
+  {
+    "title": "Differential Calculus Essentials",
+    "description": "How to interpret derivatives, apply the power rule, and use tangent lines to make local estimates.",
+    "subject": "Mathematics",
+    "type": "Study notes",
+    "chapter": "Derivatives",
+    "semester": "Semester 1",
+    "filename": "calculus.pdf",
+    "cover": "calculus.png"
+  },
+  {
+    "title": "Forces and Newton's Laws",
+    "description": "Use free-body diagrams and net force to solve one-dimensional mechanics problems.",
+    "subject": "Physics",
+    "type": "Lecture notes",
+    "chapter": "Mechanics",
+    "semester": "Semester 1",
+    "filename": "mechanics.pdf",
+    "cover": "mechanics.png"
+  },
+  {
+    "title": "Binary Search in Practice",
+    "description": "Trace binary search, reason about loop boundaries, and distinguish successful matches from insertion points.",
+    "subject": "Computer Science",
+    "type": "Study guide",
+    "chapter": "Search algorithms",
+    "semester": "Semester 1",
+    "filename": "algorithms.pdf",
+    "cover": "algorithms.png"
+  },
+  {
+    "title": "Cell Structure and Function",
+    "description": "Connect structures in eukaryotic cells to their roles in energy transfer, protein synthesis, and transport.",
+    "subject": "Biology",
+    "type": "Study notes",
+    "chapter": "Cell organization",
+    "semester": "Semester 1",
+    "filename": "biology.pdf",
+    "cover": "biology.png"
+  },
+  {
+    "title": "Chemical Equilibrium",
+    "description": "Practice writing equilibrium expressions and predicting how reactions respond to concentration changes.",
+    "subject": "Chemistry",
+    "type": "Question bank",
+    "chapter": "Reversible reactions",
+    "semester": "Semester 1",
+    "filename": "chemistry.pdf",
+    "cover": "chemistry.png"
+  },
+  {
+    "title": "Supply and Demand",
+    "description": "Locate a market-clearing price and distinguish movements along a curve from shifts of an entire curve.",
+    "subject": "Economics",
+    "type": "Study guide",
+    "chapter": "Market equilibrium",
+    "semester": "Semester 1",
+    "filename": "economics.pdf",
+    "cover": "economics.png"
+  }
+]

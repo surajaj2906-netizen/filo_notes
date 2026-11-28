@@ -1,0 +1,8 @@
+{% extends 'adminbase.html' %}{% from 'ui.html' import csrf with context %}
+{% block title %}Review deletion{% endblock %}{% block adminbody %}
+<h1>Delete {{group.name}}?</h1>
+{% if linked %}<p>{{linked|length}} linked resource{{'s' if linked|length!=1}}:</p><ul>{% for r in linked %}<li><a href="/admin/edit/{{r.id}}">{{r.title}}</a> · {{r.status}}</li>{% endfor %}</ul>{% endif %}
+{% if children %}<p>Choose another parent for these child groups before deleting: {{children|map(attribute='name')|join(', ')}}.</p>{% elif hidden and linked %}<p>This group controls resource visibility. Review each linked resource and reassign it before deleting this group.</p>{% else %}
+<p>Deleting this {{group.kind}} sets its linked resources to Unassigned. Their files and publication settings are preserved.</p>
+<form method="post" action="/admin/groups">{{csrf()}}<input type="hidden" name="id" value="{{group.id}}"><button name="action" value="detach-delete">Delete {{group.kind}} and keep PDFs</button></form>{% endif %}
+<p><a href="/admin/groups">Back to categories &amp; subjects</a></p>{% endblock %}

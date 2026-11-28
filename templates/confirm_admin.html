@@ -1,0 +1,3 @@
+{% extends 'base.html' %}{% from 'ui.html' import csrf with context %}
+{% block title %}Finish administrator sign-in{% endblock %}
+{% block body %}<section class="auth panel"><h1>Finish administrator sign-in</h1><p>You opened the confirmation link in a different browser. Enter your Folio administrator password to open the dashboard here.</p>{% if error %}<p role="alert">{{error}}</p>{% endif %}<form method="post" class="stack">{{csrf()}}<label>Administrator password<input type="password" name="password" autocomplete="current-password" required></label><button>Open admin dashboard</button></form></section>{% endblock %}

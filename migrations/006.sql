@@ -1,0 +1,3 @@
+ALTER TABLE groups ADD COLUMN homepage INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE groups ADD COLUMN homepage_order INTEGER;
+PRAGMA user_version=6;

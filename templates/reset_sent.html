@@ -1,0 +1,4 @@
+{% extends 'base.html' %}{% block title %}Finish password reset{% endblock %}
+{% block body %}<section class="auth panel"><h1>Finish your password reset</h1>
+{% if folder %}<p>On this preview computer, paste this folder into the File Explorer address bar:</p><p style="overflow-wrap:anywhere"><code>{{folder}}</code></p><p>For a registered email, open the newest message ending in <b>-reset.eml</b> addressed to you.</p>{% else %}<p>If this email belongs to an active account, check its inbox for the reset message.</p>{% endif %}
+<p>Open the link, choose your new password, and sign in. The link expires in 30 minutes.</p><a href="/forgot">Try another email</a></section>{% endblock %}

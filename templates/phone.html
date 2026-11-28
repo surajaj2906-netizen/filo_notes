@@ -1,0 +1,1 @@
+{% extends 'base.html' %}{% from 'ui.html' import csrf with context %}{% block body %}<div class="auth panel"><h1>Verify your phone</h1><form method="post" class="stack">{{csrf()}}<label>SMS verification code<input name="code" required inputmode="numeric" autocomplete="one-time-code"></label><button>Verify and sign in</button></form></div>{% endblock %}

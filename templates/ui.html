@@ -1,0 +1,7 @@
+{% macro icon(name,size=20) -%}<svg class="icon" width="{{size}}" height="{{size}}" aria-hidden="true"><use href="/static/icons.svg#{{name}}"/></svg>{%- endmacro %}
+{% macro csrf() %}<input type="hidden" name="csrf" value="{{session.csrf}}">{% endmacro %}
+{% macro card(r) %}<article class="card"><a class="cover" href="/resource/{{r.id}}"><img src="/cover/{{r.id}}" alt="" loading="lazy"><span class="pdf">{{icon('file',14)}} PDF</span></a><div class="cardBody"><span class="label">{{r.subject_name or 'General'}}</span><h3><a href="/resource/{{r.id}}">{{r.title}}</a></h3><p>{{r.description}}</p><div class="cardMeta">{{icon('book',15)}} {{r.type}} <span>·</span> {{r.pages}} pages</div></div></article>{% endmacro %}
+{% macro cards(items) %}<div class="cards">{% for r in items %}{{card(r)}}{% else %}<p class="empty">No resources here yet.</p>{% endfor %}</div>{% endmacro %}
+{% macro field(name,label,value='',type='text',required=false) %}<label>{{label}}<input type="{{type}}" name="{{name}}" value="{{value or ''}}" {% if required %}required{% endif %}></label>{% endmacro %}
+{% macro check(name,label,checked=false) %}<label class="check"><input type="checkbox" name="{{name}}" value="1" {% if checked %}checked{% endif %}>{{label}}</label>{% endmacro %}
+{% macro search() %}<form action="/browse" class="search"><span>{{icon('search')}}</span><input aria-label="Search the library" name="q" placeholder="Search notes, subjects, or topics…" autocomplete="off" data-suggest><button>Search</button><div class="suggestions" hidden></div></form>{% endmacro %}
