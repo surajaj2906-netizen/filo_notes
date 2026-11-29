@@ -116,14 +116,8 @@ def login():
                 twilio(phone)
                 session['sms_challenge']=[u['id'],int(time.time()),u['epoch']]
                 return redirect('/auth/phone')
-            if os.getenv('LOCAL_ADMIN_PASSWORD_LOGIN')=='1' and os.getenv('MAIL_MODE')=='console' and request.remote_addr in ('127.0.0.1','::1'):
-                login_as(u)
-                return redirect('/')
-            session['challenge']=u['id']
-            mail(u,'mfa')
-            db().commit()
-            flash('Local preview: open the latest mfa.eml message in the private local-mail folder and open its link to finish signing in.' if os.getenv('MAIL_MODE')=='console' else 'Open the link in your administrator verification email.')
-            return redirect('/admin/login')
+            login_as(u)
+            return redirect('/admin')
         if not u['verified']: return begin_signup(u)
         return student_session(u,bool(val('remember')))
     return render_template('auth.html',mode='admin' if staff else 'login')

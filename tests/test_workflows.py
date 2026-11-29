@@ -40,11 +40,11 @@ class LibraryWorkflows(unittest.TestCase):
             self.post(self.client,'/admin/login',{'email':'new@example.org','password':PW})
         self.assertEqual(self.client.get('/admin').status_code,200)
 
-    def test_direct_local_admin_login(self):
-        with patch.dict(os.environ,{'LOCAL_ADMIN_PASSWORD_LOGIN':'1'}), patch('auth.mail') as mail:
+    def test_direct_admin_login(self):
+        with patch.dict(os.environ,{'MAIL_MODE':'brevo'}), patch('auth.mail') as mail:
             self.student_login()
             self.assertEqual(self.post(self.client,'/admin/login',{'email':'student@example.org','password':PW}).status_code,401)
-            self.assertEqual(self.post(self.admin_client,'/admin/login',{'email':'editor@example.org','password':PW}).location,'/')
+            self.assertEqual(self.post(self.admin_client,'/admin/login',{'email':'editor@example.org','password':PW}).location,'/admin')
             self.assertEqual(self.admin_client.get('/admin').status_code,200)
             mail.assert_not_called()
     def verify_reset(self,client,email,new_password):
@@ -153,24 +153,13 @@ class LibraryWorkflows(unittest.TestCase):
         with client.session_transaction() as session: csrf=session['csrf']
         return client.post(path,data={'csrf':csrf,**(data or {})},**options)
     def staff_login(self):
-        out=io.StringIO()
-        with patch('sys.stdout',out):
-            self.assertEqual(self.post(self.admin_client,'/admin/login',{'email':'editor@example.org','password':PW}).status_code,302)
-        token=one("SELECT hash FROM tokens WHERE purpose='mfa'")
-        self.assertIsNotNone(token)
-        link=re.search(r'/auth/mfa/[A-Za-z0-9_-]+',out.getvalue())[0]
-        self.assertEqual(self.post(self.client,link).status_code,403)
-        self.assertEqual(self.post(self.admin_client,link).location,'/admin')
-    def test_admin_confirmation_in_another_browser(self):
-        out=io.StringIO()
-        with patch('sys.stdout',out):
-            self.post(self.admin_client,'/admin/login',{'email':'editor@example.org','password':PW})
-        link=re.search(r'/auth/mfa/[A-Za-z0-9_-]+',out.getvalue())[0]
-        self.assertIn(b'Administrator password',self.client.get(link).data)
-        self.assertEqual(self.post(self.client,link,{'password':'incorrect'}).status_code,403)
-        self.assertEqual(self.post(self.client,link,{'password':PW}).location,'/admin')
-        self.assertEqual(self.client.get('/admin').status_code,200)
-        self.assertEqual(self.admin_client.get(link).status_code,410)
+        self.assertEqual(self.post(self.admin_client,'/admin/login',{'email':'editor@example.org','password':PW}).location,'/admin')
+    def test_admin_wrong_password(self):
+        with patch('auth.mail') as mail:
+            result=self.post(self.admin_client,'/admin/login',{'email':'editor@example.org','password':'wrong'})
+            self.assertEqual(result.status_code,401)
+            mail.assert_not_called()
+            self.assertNotEqual(self.admin_client.get('/admin').status_code,200)
     def student_login(self):
         out=io.StringIO()
         with patch('sys.stdout',out):
