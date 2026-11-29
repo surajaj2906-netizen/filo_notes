@@ -51,6 +51,21 @@ def create_admin():
         run("INSERT INTO users(name,email,password,role,verified) VALUES('Administrator',?,?,'admin',1)",(email,generate_password_hash(pw)))
         db().commit()
         print('Administrator account created. You can now sign in at /admin/login.')
+def initialize_host_admin():
+    email=os.getenv('FOLIO_ADMIN_EMAIL','').strip().lower()
+    password=os.getenv('FOLIO_ADMIN_PASSWORD','')
+    if not email and not password: return
+    with app.app_context():
+        db().execute('BEGIN IMMEDIATE')
+        if one("SELECT 1 FROM users WHERE role='admin'"): return
+        if not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+',email) or not 12<=len(password)<=256:
+            raise SystemExit('Set a valid FOLIO_ADMIN_EMAIL and a 12–256 character FOLIO_ADMIN_PASSWORD.')
+        if one('SELECT 1 FROM users WHERE email=?',(email,)):
+            print('First-admin setup skipped: choose an unused email address.',flush=True)
+            return
+        run("INSERT INTO users(name,email,password,role,verified) VALUES('Administrator',?,?,'admin',1)",(email,generate_password_hash(password)))
+        db().commit()
+
 def backup(dest):
     target=Path(dest).resolve()
     if target==DATA or DATA in target.parents: raise SystemExit('Use a new directory outside live data.')
@@ -81,6 +96,7 @@ if __name__=='__main__':
         if not args.destination: parser.error('--destination is required')
         backup(args.destination)
     elif args.command=='serve':
+        initialize_host_admin()
         from waitress import serve
         print(f'Folio listening on port {args.port}',flush=True)
         serve(app,host=os.getenv('BIND','127.0.0.1'),port=args.port,max_request_body_size=260*1024**2)
