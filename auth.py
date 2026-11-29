@@ -83,7 +83,7 @@ def send_code(u):
 
 @app.route('/verify-email',methods=['GET','POST'])
 def verify_email():
-    u=one("SELECT * FROM users WHERE id=? AND verified=0 AND role='student' AND status='active'",(session.get('pending'),))
+    u=one("SELECT * FROM users WHERE id=? AND verified=0 AND status='active'",(session.get('pending'),))
     if not u: return redirect('/login')
     if request.method=='POST':
         if val('action')=='resend': return send_code(u)
@@ -92,6 +92,10 @@ def verify_email():
         if run("DELETE FROM tokens WHERE hash=? AND user=? AND expires>? AND purpose='otp'",(digest,u['id'],int(time.time()))).rowcount:
             run('UPDATE users SET verified=1 WHERE id=?',(u['id'],))
             db().commit()
+            if u['role']=='admin':
+                session.clear()
+                flash('Email verified. Sign in to your administrator account.')
+                return redirect('/admin/login')
             return student_session(u,session.get('remember'))
         flash('Incorrect or expired code. Try again or send a new code.')
     return render_template('code.html',email=u['email'])
@@ -103,8 +107,9 @@ def login():
     if request.method=='POST':
         limit('login',20,900)
         u=one('SELECT * FROM users WHERE email=?',(val('email',254),))
-        if not u or not check_password_hash(u['password'],request.form.get('password','')[:257]) or (staff and not u['verified']) or u['status']!='active' or (u['role']=='admin')!=staff: abort(401,'Check your credentials, verification and sign-in portal.')
+        if not u or not check_password_hash(u['password'],request.form.get('password','')[:257]) or u['status']!='active' or (u['role']=='admin')!=staff: abort(401,'Check your credentials, verification and sign-in portal.')
         if staff:
+            if not u['verified']: return begin_signup(u)
             from integrations import phone_for, twilio
             phone=phone_for(u['email'])
             if phone:

@@ -25,6 +25,21 @@ class LibraryWorkflows(unittest.TestCase):
         self.admin_client=app.test_client()
         self.staff=run("INSERT INTO users(name,email,password,role,verified) VALUES('Editor','editor@example.org',?,'admin',1)",(generate_password_hash(PW),)).lastrowid
         db().commit()
+    def test_promoted_account_can_finish_verification(self):
+        self.staff_login()
+        key=run("INSERT INTO users(name,email,password,verified) VALUES('New','new@example.org',?,0)",(generate_password_hash(PW),)).lastrowid
+        db().commit()
+        self.post(self.admin_client,'/admin/users',{'id':key,'action':'admin'})
+        with patch('mail_transport.send') as sender:
+            result=self.post(self.client,'/admin/login',{'email':'new@example.org','password':PW})
+            self.assertEqual(result.location,'/verify-email')
+            code=re.search(r'Verification code: ([0-9]{6})',sender.call_args.args[0].get_content())[1]
+        self.assertEqual(self.post(self.client,'/verify-email',{'code':code}).location,'/admin/login')
+        self.assertEqual(self.client.get('/admin').status_code,302)
+        with patch.dict(os.environ,{'LOCAL_ADMIN_PASSWORD_LOGIN':'1'}):
+            self.post(self.client,'/admin/login',{'email':'new@example.org','password':PW})
+        self.assertEqual(self.client.get('/admin').status_code,200)
+
     def test_direct_local_admin_login(self):
         with patch.dict(os.environ,{'LOCAL_ADMIN_PASSWORD_LOGIN':'1'}), patch('auth.mail') as mail:
             self.student_login()
