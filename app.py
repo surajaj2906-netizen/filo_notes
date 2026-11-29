@@ -52,18 +52,26 @@ def create_admin():
         db().commit()
         print('Administrator account created. You can now sign in at /admin/login.')
 def initialize_host_admin():
-    email=os.getenv('FOLIO_ADMIN_EMAIL','').strip().lower()
-    password=os.getenv('FOLIO_ADMIN_PASSWORD','')
-    if not email and not password: return
     with app.app_context():
         db().execute('BEGIN IMMEDIATE')
-        if one("SELECT 1 FROM users WHERE role='admin'"): return
-        if not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+',email) or not 12<=len(password)<=256:
-            raise SystemExit('Set a valid FOLIO_ADMIN_EMAIL and a 12–256 character FOLIO_ADMIN_PASSWORD.')
-        if one('SELECT 1 FROM users WHERE email=?',(email,)):
-            print('First-admin setup skipped: choose an unused email address.',flush=True)
-            return
-        run("INSERT INTO users(name,email,password,role,verified) VALUES('Administrator',?,?,'admin',1)",(email,generate_password_hash(password)))
+        for suffix in ('', '_2'):
+            email=os.getenv('ADMIN_EMAIL'+suffix,'').strip().lower()
+            password=os.getenv('ADMIN_PASSWORD'+suffix,'')
+            if not suffix and not email and not password:
+                email=os.getenv('FOLIO_ADMIN_EMAIL','').strip().lower()
+                password=os.getenv('FOLIO_ADMIN_PASSWORD','')
+            if not email and not password: continue
+            if not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+',email) or not 12<=len(password)<=256:
+                raise SystemExit('Check the configured admin email and password length for slot '+(suffix or '1'))
+            existing=one('SELECT id,role FROM users WHERE email=?',(email,))
+            if existing and existing['role']=='admin': continue
+            digest=generate_password_hash(password)
+            if existing:
+                run("UPDATE users SET role='admin',status='active',verified=1,password=?,epoch=epoch+1 WHERE id=?",(digest,existing['id']))
+                run('DELETE FROM tokens WHERE user=?',(existing['id'],))
+                run('DELETE FROM reset_requests WHERE user=?',(existing['id'],))
+            else:
+                run("INSERT INTO users(name,email,password,role,verified) VALUES('Administrator',?,?,'admin',1)",(email,digest))
         db().commit()
 
 def backup(dest):
