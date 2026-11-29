@@ -51,28 +51,37 @@ def create_admin():
         run("INSERT INTO users(name,email,password,role,verified) VALUES('Administrator',?,?,'admin',1)",(email,generate_password_hash(pw)))
         db().commit()
         print('Administrator account created. You can now sign in at /admin/login.')
-def initialize_host_admin():
+def bootstrap_admin(suffix=''):
+    """Create the first administrator from private hosting configuration."""
+    email=os.getenv('ADMIN_EMAIL'+suffix,'').strip().lower()
+    pw=os.getenv('ADMIN_PASSWORD'+suffix,'')
+    if not suffix and not email and not pw:
+        email=os.getenv('FOLIO_ADMIN_EMAIL','').strip().lower()
+        pw=os.getenv('FOLIO_ADMIN_PASSWORD','')
+    if not email or not pw:
+        return
+    if not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+',email) or not 12<=len(pw)<=256:
+        print('Admin setup skipped: check ADMIN_EMAIL and ADMIN_PASSWORD (12–256 characters).',flush=True)
+        return
     with app.app_context():
-        db().execute('BEGIN IMMEDIATE')
-        for suffix in ('', '_2'):
-            email=os.getenv('ADMIN_EMAIL'+suffix,'').strip().lower()
-            password=os.getenv('ADMIN_PASSWORD'+suffix,'')
-            if not suffix and not email and not password:
-                email=os.getenv('FOLIO_ADMIN_EMAIL','').strip().lower()
-                password=os.getenv('FOLIO_ADMIN_PASSWORD','')
-            if not email and not password: continue
-            if not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+',email) or not 12<=len(password)<=256:
-                raise SystemExit('Check the configured admin email and password length for slot '+(suffix or '1'))
-            existing=one('SELECT id,role FROM users WHERE email=?',(email,))
-            if existing and existing['role']=='admin': continue
-            digest=generate_password_hash(password)
-            if existing:
-                run("UPDATE users SET role='admin',status='active',verified=1,password=?,epoch=epoch+1 WHERE id=?",(digest,existing['id']))
-                run('DELETE FROM tokens WHERE user=?',(existing['id'],))
-                run('DELETE FROM reset_requests WHERE user=?',(existing['id'],))
-            else:
-                run("INSERT INTO users(name,email,password,role,verified) VALUES('Administrator',?,?,'admin',1)",(email,digest))
-        db().commit()
+        # Serialize the first-admin check and insert in SQLite.
+        conn=db()
+        conn.execute('BEGIN IMMEDIATE')
+        try:
+            if one("SELECT 1 FROM users WHERE role='admin' AND email=?",(email,)):
+                conn.rollback()
+                return
+            if one('SELECT 1 FROM users WHERE email=?',(email,)):
+                conn.rollback()
+                print('Admin setup skipped: configured email already belongs to an account. Use an unused email.',flush=True)
+                return
+            run("INSERT INTO users(name,email,password,role,verified) VALUES('Administrator',?,?,'admin',1)",(email,generate_password_hash(pw)))
+            conn.commit()
+            print('First administrator created successfully.',flush=True)
+        except Exception:
+            conn.rollback()
+            raise
+
 
 def backup(dest):
     target=Path(dest).resolve()
@@ -91,6 +100,8 @@ def backup(dest):
         if (DATA/'session.key').exists(): shutil.copy2(DATA/'session.key',target)
     (target/'COMPLETE').touch()
 init()
+bootstrap_admin()
+bootstrap_admin('_2')
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('command',choices=['serve','init','seed','create-admin','backup','notify'])
@@ -104,7 +115,6 @@ if __name__=='__main__':
         if not args.destination: parser.error('--destination is required')
         backup(args.destination)
     elif args.command=='serve':
-        initialize_host_admin()
         from waitress import serve
         print(f'Folio listening on port {args.port}',flush=True)
         serve(app,host=os.getenv('BIND','127.0.0.1'),port=args.port,max_request_body_size=260*1024**2)
