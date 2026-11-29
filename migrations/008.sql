@@ -1,0 +1,7 @@
+ALTER TABLE resources ADD COLUMN model TEXT NOT NULL DEFAULT '';
+ALTER TABLE resources ADD COLUMN board TEXT NOT NULL DEFAULT '';
+ALTER TABLE resources ADD COLUMN video TEXT NOT NULL DEFAULT '';
+ALTER TABLE resources ADD COLUMN member_download INTEGER DEFAULT 0;
+CREATE TABLE attachments(id INTEGER PRIMARY KEY, resource INTEGER NOT NULL REFERENCES resources ON DELETE CASCADE,name TEXT NOT NULL, label TEXT NOT NULL DEFAULT '', data BLOB NOT NULL);
+CREATE INDEX attachment_resource ON attachments(resource);
+PRAGMA user_version=8;

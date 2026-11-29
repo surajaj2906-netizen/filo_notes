@@ -58,7 +58,7 @@ def backup(dest):
     with app.app_context(),closing(sqlite3.connect(target/'library.sqlite')) as copy:
         db().backup(copy)
         (target/'files').mkdir()
-        for (key,) in copy.execute('SELECT hash FROM files'):
+        for (key,) in copy.execute('SELECT hash FROM files WHERE pages>0'):
             shutil.copy2(STORE/(key+'.pdf'),target/'files')
             shutil.copy2(STORE/(key+'.webp'),target/'files')
         for (key,) in copy.execute("SELECT DISTINCT cover FROM resources WHERE cover<>'' AND cover NOT LIKE 'seed:%'"):

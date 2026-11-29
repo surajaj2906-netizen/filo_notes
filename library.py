@@ -24,6 +24,7 @@ def resource(i):
     return item
 def permit(r,download=False):
     if admin(): return
+    if download and r['member_download'] and not g.user: abort(401,'Sign in to download these files.')
     if download and (not r['download'] or g.cfg['downloads']!='1'): abort(403,'Downloads are disabled for this resource.')
     if not g.user and g.cfg['guest_download' if download else 'guest_read']!='1': abort(401,'Sign in to access this resource.')
 def uid(): return g.user['id'] if g.user else None
@@ -78,7 +79,7 @@ def home():
         event('visit')
         db().commit()
         session['visited']=True
-    return render_template('home.html',featured=rows(published+' AND featured=1 ORDER BY pinned DESC,r.id LIMIT 3'),latest=rows(published+' ORDER BY published DESC,r.id DESC LIMIT 4'),popular=rows(published+' ORDER BY views DESC,downloads DESC,r.id LIMIT 4'),subjects=rows("SELECT s.*,count(r.id) total FROM groups s LEFT JOIN ("+published+") r ON r.subject=s.id WHERE s.kind='subject' AND s.visible=1 AND s.homepage=1 GROUP BY s.id ORDER BY coalesce(s.homepage_order,s.position),s.name"),news=news())
+    return render_template('home.html',featured=rows(published+' AND featured=1 ORDER BY pinned DESC,r.id LIMIT 3'),latest=rows(published+' ORDER BY published DESC,r.id DESC LIMIT 4'),popular=rows(published+' ORDER BY views DESC,downloads DESC,r.id LIMIT 4'),subjects=rows("SELECT s.*,count(r.id) total FROM groups s LEFT JOIN ("+published+") r ON r.subject=s.id WHERE s.kind='subject' AND s.visible=1 AND s.homepage=1 GROUP BY s.id ORDER BY coalesce(s.homepage_order,s.position),s.name"),categories=rows('SELECT DISTINCT category id, category_name name FROM ('+published+') WHERE category IS NOT NULL ORDER BY name'),news=news())
 @app.get('/browse')
 @app.get('/categories')
 def browse():
@@ -86,7 +87,7 @@ def browse():
     args=[]
     q=request.args.get('q','').strip()[:200]
     for word in q.split()[:12]:
-        sql+=" AND lower(r.title||' '||r.description||' '||r.detail||' '||r.tags||' '||r.chapter||' '||r.type||' '||coalesce(s.name,'')||' '||coalesce(c.name,'')) LIKE ?"
+        sql+=" AND lower(r.title||' '||r.description||' '||r.detail||' '||r.tags||' '||r.model||' '||r.board||' '||r.chapter||' '||r.type||' '||coalesce(s.name,'')||' '||coalesce(c.name,'')) LIKE ?"
         args.append('%'+word.lower()+'%')
     for col in ('subject','category','semester','chapter','type','course','branch','year'):
         if v:=request.args.get(col):
@@ -106,7 +107,16 @@ def suggest():
 def details(i):
     r=resource(i)
     related=rows(SELECT+' WHERE '+available()+' AND r.subject=? AND r.id<>? LIMIT 3',(r['subject'],i))
-    return render_template('detail.html',r=r,related=related,saved=one('SELECT 1 FROM bookmarks WHERE user=? AND resource=?',(uid(),i)))
+    return render_template('detail.html',r=r,attachments=rows('SELECT id,name,label,length(data) size FROM attachments WHERE resource=? ORDER BY id',(i,)),related=related,saved=one('SELECT 1 FROM bookmarks WHERE user=? AND resource=?',(uid(),i)))
+@app.get('/resource/<int:i>/attachment/<int:key>')
+def attachment(i,key):
+    permit(resource(i),True)
+    item=one('SELECT name,data FROM attachments WHERE id=? AND resource=?',(key,i))
+    if not item: abort(404)
+    event('download',i)
+    db().commit()
+    return send_file(io.BytesIO(item['data']),download_name=item['name'],as_attachment=True,mimetype='application/octet-stream')
+
 @app.get('/branding/<key>')
 def branding(key):
     if not re.fullmatch('[a-f0-9]{48}',key) or '/branding/'+key not in [g.cfg[k] for k in ('logo','favicon','banner')]: abort(404)
@@ -114,6 +124,7 @@ def branding(key):
 @app.get('/cover/<int:i>')
 def cover(i):
     r=resource(i)
+    if not r['cover'] and not r['pages']: return redirect('/static/mark.svg')
     if r['cover'].startswith('seed:'): return redirect('/static/art/'+r['cover'][5:])
     return send_file(STORE/((r['cover'] or r['file'])+'.webp'),mimetype='image/webp')
 @app.post('/bookmark/<int:i>')
@@ -127,6 +138,7 @@ def bookmark(i):
 def reader(i):
     r=resource(i)
     permit(r)
+    if not r['pages']: return redirect('/resource/'+str(i))
     event('read',i)
     last=one('SELECT page FROM history WHERE user=? AND resource=?',(uid(),i))
     if uid(): run('INSERT INTO history(user,resource) VALUES(?,?) ON CONFLICT(user,resource) DO UPDATE SET updated=CURRENT_TIMESTAMP',(uid(),i))

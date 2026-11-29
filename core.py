@@ -31,7 +31,7 @@ def rows(sql,args=()): return db().execute(sql,args).fetchall()
 def one(sql,args=()): return db().execute(sql,args).fetchone()
 def run(sql,args=()): return db().execute(sql,args)
 def log(action): run('INSERT INTO audit(user,action) VALUES(?,?)',(g.user['id'] if g.user else None,action))
-DEFAULT={'name':'Folio','welcome':'Find your next study resource.','description':'Explore notes, question banks, and study guides in one organized library.','contact':'','footer':'An open library for curious minds.','primary':'#5446bd','secondary':'#17263d','logo':'','favicon':'','banner':'','social':'','privacy':'Folio stores your account, bookmarks and reading history to provide the library. Contact the library administrator about your data.','terms':'Use materials for study and respect the rights of authors. Report copyright or accuracy concerns through the contact form.','registration':'1','guest_read':'1','guest_download':'1','downloads':'1','guest_feedback':'1','maintenance':'0','max_mb':'30'}
+DEFAULT={'name':'Folio','welcome':'Find your next study resource.','description':'Laptop repair walkthroughs, board references and workshop downloads.','contact':'','footer':'Laptop repair guides and workshop files.','primary':'#5446bd','secondary':'#17263d','logo':'','favicon':'','banner':'','social':'','privacy':'Folio stores your account, bookmarks and reading history to provide the library. Contact the library administrator about your data.','terms':'Use materials for study and respect the rights of authors. Report copyright or accuracy concerns through the contact form.','registration':'1','guest_read':'1','guest_download':'1','downloads':'1','guest_feedback':'1','maintenance':'0','max_mb':'30'}
 def settings(): return DEFAULT | dict((r['name'],r['value']) for r in rows('SELECT * FROM settings'))
 def admin():
     return bool(g.user and g.user['role']=='admin')
@@ -66,7 +66,7 @@ def prepare():
     if g.cfg['maintenance']=='1' and not admin() and not request.path.startswith(('/admin','/auth/','/forgot','/reset')): abort(503,'The library is undergoing maintenance.')
 @app.after_request
 def headers(res):
-    res.headers.update({'X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin','X-Frame-Options':'SAMEORIGIN','Content-Security-Policy':"default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'","Permissions-Policy":"camera=(), microphone=(), geolocation=()"})
+    res.headers.update({'X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin','X-Frame-Options':'SAMEORIGIN','Content-Security-Policy':"default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-src 'self' blob: https://www.youtube-nocookie.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'","Permissions-Policy":"camera=(), microphone=(), geolocation=()"})
     if request.endpoint!='static': res.headers['Cache-Control']='private, no-store'
     if request.path.startswith(('/admin','/account','/auth','/reset','/file','/reader')): res.headers['X-Robots-Tag']='noindex'
     return res

@@ -1,3 +1,5 @@
+import zipfile
+from urllib.parse import urlparse, parse_qs
 import csv, datetime, io, re, secrets
 from flask import Response, abort, flash, g, redirect, render_template, request
 from core import *
@@ -47,6 +49,36 @@ def custom_cover(field='cover'):
         im.convert('RGB').save(STORE/(key+'.webp'),'WEBP')
         return key
     except Exception: abort(400,'Choose a JPEG, PNG or WebP image smaller than 16 megapixels.')
+def read_attachment(upload):
+    name=Path(upload.filename).name
+    ext=Path(name).suffix.lower()
+    limit_bytes=int(g.cfg['max_mb'])*1024**2
+    content=upload.read(limit_bytes+1)
+    if len(content)>limit_bytes: abort(413)
+    if not content: abort(400,'Empty attachment.')
+    if ext=='.csv':
+        try: content.decode('utf-8-sig')
+        except UnicodeError: abort(400,'Choose a UTF-8 CSV.')
+        if b'\0' in content: abort(400,'Invalid CSV.')
+    elif ext=='.pptx':
+        try:
+            with zipfile.ZipFile(io.BytesIO(content)) as archive:
+                if 'ppt/presentation.xml' not in archive.namelist(): abort(400,'Invalid presentation.')
+        except zipfile.BadZipFile: abort(400,'Invalid presentation.')
+    elif ext=='.ppt':
+        if not content.startswith(bytes.fromhex('d0cf11e0a1b11ae1')): abort(400,'Invalid presentation.')
+    elif ext=='.pdf':
+        if not content.startswith(b'%PDF-'): abort(400,'Invalid PDF.')
+    else: abort(400,'Choose a PDF, CSV, PPT or PPTX.')
+    if os.getenv('SCAN_COMMAND'):
+        import tempfile, subprocess
+        with tempfile.TemporaryDirectory(dir=DATA) as directory:
+            candidate=Path(directory)/('upload'+ext)
+            candidate.write_bytes(content)
+            if subprocess.run([os.environ['SCAN_COMMAND'],str(candidate)],capture_output=True,timeout=90).returncode:
+                abort(400,'The file did not pass the security scan.')
+    return name,content
+
 def metadata():
     result={k:val(k,8000 if k=='detail' else 1000) for k in ('description','detail','course','branch','semester','chapter','year','type','tags','author')}
     result['title']=val('title',250)
@@ -54,7 +86,7 @@ def metadata():
         i=request.form.get(key,type=int)
         if i and not one('SELECT 1 FROM groups WHERE id=? AND kind=?',(i,key)): abort(400,'Invalid '+key)
         result[key]=i
-    result.update({k:int(bool(val(k))) for k in ('download','pinned','featured')})
+    result.update({k:int(bool(val(k))) for k in ('download','pinned','featured','member_download')})
     result['status']=val('status') or 'draft'
     result['visibility']=val('visibility') or 'public'
     if result['status'] not in STATES or result['visibility'] not in ('public','members','private'): abort(400)
@@ -66,14 +98,26 @@ def metadata():
 def edit(i=None):
     r=one(SELECT+' WHERE r.id=?',(i,)) if i else None
     if i and not r: abort(404)
-    if request.method=='GET': return render_template('edit.html',r=r,groups=groups(),types=CHOICES,states=STATES,nav=NAV,section='upload')
+    if request.method=='GET': return render_template('edit.html',r=r,groups=groups(),attachments=rows('SELECT id,name,label FROM attachments WHERE resource=?',(i,)),types=CHOICES,states=STATES,nav=NAV,section='upload')
     fields=metadata()
     if not i and not fields['type']:
-        fields['type']='Study notes'
+        fields['type']='Repair guide'
+    for key in ('model','board','video'):
+        if key in request.form: fields[key]=val(key,250)
+    if fields.get('video'):
+        url=urlparse(fields['video'])
+        if url.hostname in ('www.youtube.com','youtube.com','m.youtube.com') and url.path=='/watch':
+            video_id=parse_qs(url.query).get('v',[''])[0]
+        elif url.hostname in ('youtu.be','www.youtube.com','youtube.com') and (url.hostname=='youtu.be' or url.path.startswith(('/shorts/','/live/','/embed/'))):
+            video_id=url.path.rsplit('/',1)[-1]
+        else: video_id=''
+        if not re.fullmatch('[A-Za-z0-9_-]{11}',video_id): abort(400,'Enter a YouTube video link.')
+        fields['video']=video_id
+    extras=[f for f in request.files.getlist('attachments') if f.filename]
     cover=custom_cover()
     if cover: fields['cover']=cover
     files=[f for f in request.files.getlist('pdf') if f.filename]
-    if (not i and not files) or (i and len(files)>1): abort(400,'Choose a PDF for each new resource or one replacement file.')
+    if (not i and not files and not extras and not fields.get('video')) or (i and len(files)>1): abort(400,'Choose a PDF for each new resource or one replacement file.')
     for f in files or [None]:
         data=fields.copy()
         if f:
@@ -81,14 +125,29 @@ def edit(i=None):
             if one("SELECT id FROM resources WHERE file=? AND id<>?",(digest,i or 0)): abort(409,'A resource already contains this PDF. Edit the existing resource.')
             data['file']=digest
             if not cover: data['cover']=''
+        if not f and not i:
+            run("INSERT OR IGNORE INTO files VALUES('no-primary-pdf',0,0)")
+            data['file']='no-primary-pdf'
+            if not data['title']: abort(400,'Enter a repair title.')
         if not data['title'] or len(files)>1: data['title']=Path(f.filename).stem[:250] if f else r['title']
         if i:
             run('UPDATE resources SET '+','.join(k+'=?' for k in data)+',updated=CURRENT_TIMESTAMP WHERE id=?',(*data.values(),i))
         else:
             new=run('INSERT INTO resources('+','.join(data)+') VALUES('+','.join('?' for k in data)+')',tuple(data.values())).lastrowid
+        for upload in extras:
+            name,content=read_attachment(upload)
+            run('INSERT INTO attachments(resource,name,data) VALUES(?,?,?)',(i or new,name,content))
+        if i:
+            for existing in rows('SELECT id FROM attachments WHERE resource=?',(i,)):
+                key='label_'+str(existing['id'])
+                if key in request.form:
+                    run('UPDATE attachments SET label=? WHERE id=?',(val(key,180),existing['id']))
+            for key in request.form.getlist('remove_attachment'):
+                run('DELETE FROM attachments WHERE id=? AND resource=?',(key,i))
         log(('Updated' if i else 'Created')+' resource '+str(i or new)+' · '+data['title'])
     db().commit()
     flash('Resource changes saved.')
+    if val('preview'): return redirect('/resource/'+str(i or new))
     return redirect('/admin/content')
 @app.post('/admin/purge/<int:i>')
 @STAFF
@@ -108,7 +167,7 @@ def state(i):
 def group_change():
     key=request.form.get('id',type=int)
     if val('action') in ('delete','detach-delete'):
-        db().execute('BEGIN IMMEDIATE')
+        if not db().in_transaction: db().execute('BEGIN IMMEDIATE')
         group=one('SELECT * FROM groups WHERE id=?',(key,))
         if not group: abort(404,'This group no longer exists.')
         linked=rows('SELECT id,title,status FROM resources WHERE subject=? OR category=? ORDER BY title',(key,key))

@@ -53,6 +53,25 @@ class LibraryWorkflows(unittest.TestCase):
         self.assertIn(b'Find a subject',page)
         self.assertNotIn(b'href="/browse?subject=1"',page)
         self.assertIn(b'Mathematics',self.client.get('/categories').data)
+    def test_repair_post_with_workshop_files(self):
+        self.staff_login()
+        form={'title':'Charging diagnosis','model':'BenchModel','board':'BenchBoard',
+              'video':'https://youtu.be/abcdefghijk','status':'published','download':'1',
+              'attachments':(io.BytesIO(b'pin,volts\n1,5'),'rails.csv'),'preview':'1'}
+        result=self.post(self.admin_client,'/admin/upload',form)
+        post=one("SELECT * FROM resources WHERE title='Charging diagnosis'")
+        self.assertEqual(result.location,'/resource/'+str(post['id']))
+        detail=self.client.get(result.location)
+        self.assertIn(b'rails.csv',detail.data)
+        self.assertIn(b'youtube-nocookie.com/embed/abcdefghijk',detail.data)
+        self.assertIn(b'Charging diagnosis',self.client.get('/browse?q=BenchBoard').data)
+        key=one('SELECT id FROM attachments WHERE resource=?',(post['id'],))[0]
+        url=result.location+'/attachment/'+str(key)
+        self.assertEqual(self.client.get(url).data,b'pin,volts\n1,5')
+        run('UPDATE resources SET member_download=1 WHERE id=?',(post['id'],))
+        db().commit()
+        self.assertEqual(self.client.get(url).status_code,401)
+
     def test_simplified_upload_fields(self):
         self.staff_login()
         upload=self.admin_client.get('/admin/upload').data
